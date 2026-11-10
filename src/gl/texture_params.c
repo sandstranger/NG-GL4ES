@@ -1088,6 +1088,10 @@ void realize_textures(int drawing) {
                 glstate->actual_tex2d[i] = t;
             }
         }
+#ifdef __EMSCRIPTEN__
+        // texture 0 is no texture in WebGL
+        if(!t) continue;
+#endif
         // check, if drawing, if mipmap needs some special care...
         if (drawing) {
             if ((GL4ES_AUTOMIPMAP_PLACEHOLDER == 3) ||
