@@ -1,11 +1,13 @@
 #include "glsl_for_es.h"
 
+// glslang and SPIRV-Cross headers straight from the 3rdparty sources that are built into this library:
+// a header copy that lags behind them shifts struct layouts (SpvOptions, TBuiltInResource, TShader)
 #include <glslang/Public/ShaderLang.h>
 #include <glslang/Include/Types.h>
-#include <spirv_cross/spirv_cross_c.h>
+#include <spirv_cross_c.h>
 #include <iostream>
 #include <fstream>
-#include <glslang/SPIRV/GlslangToSpv.h>
+#include <SPIRV/GlslangToSpv.h>
 #include <string>
 #include <algorithm>
 #include <sstream>
