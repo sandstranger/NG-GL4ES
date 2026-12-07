@@ -14,8 +14,6 @@
 #include <atomic>
 #include <mutex>
 #include "../../../version.h"
-#include <spirv-tools/libspirv.hpp>
-#include <spirv-tools/optimizer.hpp>
 
 extern "C"
 {
@@ -1067,12 +1065,17 @@ glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_sr
     }
     DBG(SHUT_LOGD("GLSL Linked.");)
 
+    // No SPIRV-Tools optimizer, neither here nor before SPIRV-Cross (spirv_to_essl). Since glslang uses
+    // spirv-tools' own pass lists, optimizeSize includes dead member elimination: the unused members of a
+    // uniform block go, the others keep their offsets, and a block that no longer starts at offset 0 cannot
+    // be written in GLSL ES (no layout(offset)) - SPIRV-Cross refused every material fragment shader of the
+    // GL renderer. Without it the blocks stay whole (the layout the renderer fills) and the conversion
+    // takes about half the time; the driver optimizes the result anyway.
     std::vector<unsigned int> spirv_code;
     glslang::SpvOptions spvOptions;
-    spvOptions.disableOptimizer = false;
-    spvOptions.optimizeSize = true;
+    spvOptions.disableOptimizer = true;
+    spvOptions.optimizeSize = false;
     spvOptions.stripDebugInfo = false;
-    spvOptions.optimizerAllowExpandedIDBound = true;
     glslang::GlslangToSpv(*program.getIntermediate(shader_language), spirv_code, &spvOptions);
     errc = 0;
     return spirv_code;
@@ -1082,22 +1085,7 @@ glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_sr
 std::string
 spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int &errc) {
 
-    thread_local spvtools::Optimizer optimizer(SPV_ENV_UNIVERSAL_1_5);
-    thread_local bool optimizer_initialized = false;
-
-    if (!optimizer_initialized) {
-        optimizer.RegisterLegalizationPasses();
-        optimizer.RegisterPerformancePasses(false);
-        optimizer_initialized = true;
-    }
-
-    std::vector<uint32_t> optimized;
-    bool ok = optimizer.Run(spirv.data(), spirv.size(), &optimized);
-    if (!ok) {
-        errc = -1;
-        return "";
-    }
-
+    // (glslang's SPIR-V as it is: see glsl_to_spirv about the optimizer)
     spvc_context context = nullptr;
     spvc_parsed_ir ir = nullptr;
     spvc_compiler compiler_glsl = nullptr;
@@ -1113,7 +1101,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
         return "";
     }
 
-    spvc_err = spvc_context_parse_spirv(context, optimized.data(), optimized.size(), &ir);
+    spvc_err = spvc_context_parse_spirv(context, spirv.data(), spirv.size(), &ir);
     if (spvc_err != SPVC_SUCCESS || !ir) {
         DBG(SHUT_LOGD("Error: spvc_context_parse_spirv failed: %d", spvc_err));
         errc = -1;
