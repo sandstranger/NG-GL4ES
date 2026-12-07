@@ -168,265 +168,63 @@ int getGLSLVersion(const char *glsl_code) {
 }
 
 
-std::string forceSupporterOutput(const std::string &glslCode) {
-    bool hasPrecisionFloat = (glslCode.find("precision ") != std::string::npos &&
-                              glslCode.find("float;") != std::string::npos);
-    bool hasPrecisionInt = (glslCode.find("precision ") != std::string::npos &&
-                            glslCode.find("int;") != std::string::npos);
-
-    std::string result;
-    result.reserve(glslCode.size() + 64);
-
-    std::string precisionFloat = hasPrecisionFloat ? "" : "precision highp float;\n";
-    std::string precisionInt = hasPrecisionInt ? "" : "precision highp int;\n";
-
-    if (hasPrecisionFloat && hasPrecisionInt) {
-
-        size_t pos = 0;
-        while (pos < glslCode.size()) {
-            size_t line_start = pos;
-            size_t line_end = glslCode.find('\n', pos);
-            if (line_end == std::string::npos) line_end = glslCode.size();
-
-            std::string line = glslCode.substr(line_start, line_end - line_start);
-            bool isPrecisionLine = (line.find("precision ") != std::string::npos) &&
-                                   (line.find("float;") != std::string::npos ||
-                                    line.find("int;") != std::string::npos);
-
-            if (!isPrecisionLine) {
-                if (!result.empty()) result += '\n';
-                result += line;
-            }
-
-            pos = line_end + 1;
-        }
-        precisionFloat = "precision highp float;\n";
-        precisionInt = "precision highp int;\n";
-    } else {
-        result = glslCode;
-    }
-
-    size_t lastExtensionPos = result.rfind("#extension");
-    size_t insertionPos = 0;
-
-    if (lastExtensionPos != std::string::npos) {
-        size_t nextNewline = result.find('\n', lastExtensionPos);
-        if (nextNewline != std::string::npos) {
-            insertionPos = nextNewline + 1;
-        } else {
-            insertionPos = result.length();
-        }
-    } else {
-        size_t firstNewline = result.find('\n');
-        if (firstNewline != std::string::npos) {
-            insertionPos = firstNewline + 1;
-        } else {
-            result = precisionFloat + precisionInt + result;
-            return result;
-        }
-    }
-
-    result.insert(insertionPos, precisionFloat + precisionInt);
-    return result;
+// "precision <qualifier> float;" / "... int;" (a default precision statement)
+static bool is_default_float_int_precision(const std::string &line) {
+    size_t i = line.find_first_not_of(" \t");
+    if (i == std::string::npos || line.compare(i, 9, "precision") != 0) return false;
+    i += 9;
+    if (i >= line.size() || (line[i] != ' ' && line[i] != '\t')) return false;
+    auto word = [&](std::string &w) {
+        i = line.find_first_not_of(" \t", i);
+        if (i == std::string::npos) return false;
+        size_t e = i;
+        while (e < line.size() && (std::isalnum((unsigned char) line[e]) || line[e] == '_')) e++;
+        w = line.substr(i, e - i);
+        i = e;
+        return !w.empty();
+    };
+    std::string qualifier, type;
+    if (!word(qualifier) || !word(type)) return false;
+    if (qualifier != "lowp" && qualifier != "mediump" && qualifier != "highp") return false;
+    if (type != "float" && type != "int") return false;
+    i = line.find_first_not_of(" \t", i);
+    return i != std::string::npos && line[i] == ';' && line.find_first_not_of(" \t\r", i + 1) == std::string::npos;
 }
 
-
-std::string removeLayoutBinding(const std::string &glslCode) {
-    std::string result;
-    result.reserve(glslCode.size());
-
+// highp default precisions for float and int (GL ES fragment shaders have none for float): the output's own
+// default precision statements go, highp ones come after the leading preprocessor lines - after the #extension
+// directives, which must come before any other token in ESSL 3, and never inside an #if block there.
+std::string forceSupporterOutput(const std::string &glslCode) {
+    std::string body;
+    body.reserve(glslCode.size() + 64);
+    size_t insertion = 0;
+    bool header = true;
+    int depth = 0;
     size_t pos = 0;
     while (pos < glslCode.size()) {
-        size_t layout_pos = glslCode.find("layout(", pos);
-        if (layout_pos == std::string::npos) {
-            result.append(glslCode, pos, std::string::npos);
-            break;
-        }
-
-        result.append(glslCode, pos, layout_pos - pos);
-
-        size_t layout_end = glslCode.find(')', layout_pos);
-        if (layout_end == std::string::npos) {
-            result.append(glslCode, layout_pos, std::string::npos);
-            break;
-        }
-
-        std::string layout_content = glslCode.substr(layout_pos + 7, layout_end - layout_pos - 7);
-
-
-        size_t binding_pos = layout_content.find("binding");
-        if (binding_pos != std::string::npos) {
-            size_t binding_end = binding_pos;
-
-            binding_end += 7;
-
-            while (binding_end < layout_content.size() &&
-                   (layout_content[binding_end] == ' ' || layout_content[binding_end] == '\t')) {
-                binding_end++;
-            }
-
-            if (binding_end < layout_content.size() && layout_content[binding_end] == '=') {
-                binding_end++;
-            }
-
-            while (binding_end < layout_content.size() &&
-                   (layout_content[binding_end] == ' ' || layout_content[binding_end] == '\t')) {
-                binding_end++;
-            }
-
-            while (binding_end < layout_content.size() &&
-                   layout_content[binding_end] >= '0' && layout_content[binding_end] <= '9') {
-                binding_end++;
-            }
-
-            if (binding_end < layout_content.size() && layout_content[binding_end] == ',') {
-                binding_end++;
-
-                while (binding_end < layout_content.size() &&
-                       (layout_content[binding_end] == ' ' ||
-                        layout_content[binding_end] == '\t')) {
-                    binding_end++;
+        size_t end = glslCode.find('\n', pos);
+        if (end == std::string::npos) end = glslCode.size();
+        const std::string line = glslCode.substr(pos, end - pos);
+        pos = end + 1;
+        if (is_default_float_int_precision(line)) continue;
+        if (header) {
+            size_t f = line.find_first_not_of(" \t\r");
+            if (f != std::string::npos) {
+                if (line[f] != '#') {
+                    header = false;
+                } else {
+                    size_t d = line.find_first_not_of(" \t", f + 1);
+                    if (d != std::string::npos && line.compare(d, 2, "if") == 0) depth++;	// #if, #ifdef, #ifndef
+                    else if (d != std::string::npos && line.compare(d, 5, "endif") == 0 && depth > 0) depth--;
                 }
             }
-
-
-            std::string new_layout = layout_content.substr(0, binding_pos) +
-                                     layout_content.substr(binding_end);
-
-
-            size_t start = 0;
-            while (start < new_layout.size() &&
-                   (new_layout[start] == ' ' || new_layout[start] == '\t' ||
-                    new_layout[start] == ',')) {
-                start++;
-            }
-            new_layout = new_layout.substr(start);
-
-            if (!new_layout.empty()) {
-                result += "layout(" + new_layout + ")";
-            }
-        } else {
-            result.append(glslCode, layout_pos, layout_end - layout_pos + 1);
         }
-
-        pos = layout_end + 1;
+        body.append(line);
+        body += '\n';
+        if (header && depth == 0) insertion = body.size();
     }
-
-    return result;
-}
-
-void trim(std::string &str) {
-    str.erase(str.begin(),
-              std::find_if(str.begin(), str.end(), [](int ch) { return !std::isspace(ch); }));
-    str.erase(
-            std::find_if(str.rbegin(), str.rend(), [](int ch) { return !std::isspace(ch); }).base(),
-            str.end());
-}
-
-
-std::string process_uniform_declarations(const std::string &glslCode) {
-    std::string result;
-    result.reserve(glslCode.length());
-
-    size_t scan_pos = 0;
-    size_t chunk_start = 0;
-    const size_t length = glslCode.length();
-    const std::vector<std::string> precision_kws = {"highp", "lowp", "mediump"};
-
-    while (scan_pos < length) {
-        if (glslCode.compare(scan_pos, 7, "uniform") == 0) {
-            if (scan_pos > chunk_start) {
-                result.append(glslCode, chunk_start, scan_pos - chunk_start);
-            }
-
-            const size_t decl_start = scan_pos;
-            scan_pos += 7;
-
-            std::string precision, type;
-            bool found_precision = false;
-
-            while (scan_pos < length) {
-                while (scan_pos < length && std::isspace(glslCode[scan_pos]))
-                    ++scan_pos;
-
-                for (const auto &kw: precision_kws) {
-                    if (glslCode.compare(scan_pos, kw.length(), kw) == 0) {
-                        precision = " " + kw;
-                        scan_pos += kw.length();
-                        found_precision = true;
-                        break;
-                    }
-                }
-                if (found_precision) break;
-
-                const size_t type_start = scan_pos;
-                while (scan_pos < length &&
-                       (std::isalnum(glslCode[scan_pos]) || glslCode[scan_pos] == '_')) {
-                    ++scan_pos;
-                }
-                type = glslCode.substr(type_start, scan_pos - type_start);
-                break;
-            }
-
-            while (scan_pos < length) {
-                while (scan_pos < length && std::isspace(glslCode[scan_pos]))
-                    ++scan_pos;
-
-                bool found = false;
-                for (const auto &kw: precision_kws) {
-                    if (glslCode.compare(scan_pos, kw.length(), kw) == 0) {
-                        if (precision.empty()) precision = " " + kw;
-                        scan_pos += kw.length();
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) break;
-            }
-
-            if (type.empty()) {
-                const size_t type_start = scan_pos;
-                while (scan_pos < length &&
-                       (std::isalnum(glslCode[scan_pos]) || glslCode[scan_pos] == '_')) {
-                    ++scan_pos;
-                }
-                type = glslCode.substr(type_start, scan_pos - type_start);
-            }
-
-            while (scan_pos < length && std::isspace(glslCode[scan_pos]))
-                ++scan_pos;
-            const size_t name_start = scan_pos;
-            while (scan_pos < length &&
-                   (std::isalnum(glslCode[scan_pos]) || glslCode[scan_pos] == '_')) {
-                ++scan_pos;
-            }
-            const std::string name = glslCode.substr(name_start, scan_pos - name_start);
-
-            size_t decl_end = glslCode.find(';', scan_pos);
-            if (decl_end == std::string::npos)
-                decl_end = length;
-            else
-                ++decl_end;
-
-            const bool has_initializer = (glslCode.find('=', scan_pos) < decl_end);
-            if (has_initializer) {
-                result.append("uniform").append(precision).append(" ").append(type).append(
-                        " ").append(name).append(";");
-            } else {
-                result.append(glslCode, decl_start, decl_end - decl_start);
-            }
-
-            scan_pos = chunk_start = decl_end;
-        } else {
-            ++scan_pos;
-        }
-    }
-
-    if (chunk_start < length) {
-        result.append(glslCode, chunk_start, length - chunk_start);
-    }
-
-    return result;
+    body.insert(insertion, "precision highp float;\nprecision highp int;\n");
+    return body;
 }
 
 
@@ -461,10 +259,6 @@ std::string processOutColorLocations(const std::string &glslCode) {
     }
 
     return result;
-}
-
-bool checkIfAtomicCounterBufferEmulated(const std::string &glslCode) {
-    return glslCode.find(atomicCounterEmulatedWatermark) != std::string::npos;
 }
 
 __attribute__((used)) __attribute__((visibility("default")))
@@ -510,57 +304,37 @@ std::string GLSLtoGLSLES(const char *glsl_code, GLenum glsl_type, unsigned int e
     return (return_code >= 0) ? converted : glsl_code;
 }
 
-std::string replace_line_starting_with(const std::string &glslCode, const std::string &starting,
-                                       const std::string &substitution = "") {
-    std::string result;
-    result.reserve(glslCode.size());
-
-    size_t length = glslCode.size();
-    size_t start = 0;
-    size_t current = 0;
-
-    auto append_chunk = [&](size_t end) {
-        if (end > start) {
-            result.append(glslCode, start, end - start);
-        }
-    };
-
-    while (current < length) {
-        size_t lineStart = current;
-        while (current < length && (glslCode[current] == ' ' || glslCode[current] == '\t')) {
-            current++;
-        }
-
-        bool isLineDirective = false;
-        if (current + 5 <= length && glslCode.compare(current, 5, "#line") == 0) {
-            isLineDirective = true;
-        }
-
-        while (current < length && glslCode[current] != '\r' && glslCode[current] != '\n') {
-            current++;
-        }
-
-        size_t newlineLength = 0;
-        if (current < length) {
-            if (glslCode[current] == '\r') {
-                newlineLength = (current + 1 < length && glslCode[current + 1] == '\n') ? 2 : 1;
-            } else {
-                newlineLength = 1;
+// #line: glslang takes "#line <line> [<source string number>]"; one with a file name (cpp style) needs
+// GL_GOOGLE_cpp_style_line_directive, and one before #version breaks the #version rule - those go. The others
+// stay, so that glslang's error line numbers are those of the source's parts.
+static std::string remove_unsupported_line_directives(const std::string &glsl) {
+    std::string out;
+    out.reserve(glsl.size());
+    bool seenVersion = false;
+    size_t pos = 0;
+    while (pos < glsl.size()) {
+        size_t end = glsl.find('\n', pos);
+        const size_t next = (end == std::string::npos) ? glsl.size() : end + 1;
+        bool drop = false;
+        size_t f = glsl.find_first_not_of(" \t", pos);
+        if (f != std::string::npos && f < next && glsl[f] == '#') {
+            size_t d = glsl.find_first_not_of(" \t", f + 1);
+            if (d != std::string::npos && d < next && glsl.compare(d, 7, "version") == 0) {
+                seenVersion = true;
+            } else if (d != std::string::npos && d < next && glsl.compare(d, 4, "line") == 0 &&
+                       (d + 4 >= next || !(std::isalnum((unsigned char) glsl[d + 4]) || glsl[d + 4] == '_'))) {
+                drop = !seenVersion;
+                for (size_t k = d + 4; k < next && !drop; k++) {
+                    const char c = glsl[k];
+                    if (!std::isdigit((unsigned char) c) && c != ' ' && c != '\t' && c != '\r' && c != '\n')
+                        drop = true;
+                }
             }
         }
-
-        if (isLineDirective) {
-            append_chunk(lineStart);
-            current += newlineLength;
-            start = current;
-            result += substitution;
-        } else {
-            current += newlineLength;
-        }
+        if (!drop) out.append(glsl, pos, next - pos);
+        pos = next;
     }
-
-    append_chunk(current);
-    return result;
+    return out;
 }
 
 static inline void replace_all(std::string &str, const std::string &from, const std::string &to) {
@@ -764,117 +538,6 @@ bool process_non_opaque_atomic_to_ssbo(std::string &source) {
 }
 
 
-void process_sampler_buffer(std::string &source) {
-    if (source.find("isamplerBuffer") == std::string::npos) {
-        return;
-    }
-
-    size_t pos = 0;
-    while ((pos = source.find("isamplerBuffer", pos)) != std::string::npos) {
-        source.replace(pos, 14, "isampler2D");
-        pos += 11;
-    }
-
-
-    pos = 0;
-    while ((pos = source.find("texelFetch(", pos)) != std::string::npos) {
-        size_t args_start = pos + 11;
-        size_t args_end = source.find(')', args_start);
-        if (args_end == std::string::npos) {
-            pos += 11;
-            continue;
-        }
-
-        std::string args = source.substr(args_start, args_end - args_start);
-        size_t comma = args.find(',');
-        if (comma == std::string::npos) {
-            pos += 11;
-            continue;
-        }
-
-        std::string name = args.substr(0, comma);
-        std::string index = args.substr(comma + 1);
-
-
-        while (!name.empty() && std::isspace(name.back())) name.pop_back();
-        while (!index.empty() && std::isspace(index.front())) index = index.substr(1);
-
-        std::string replacement =
-                "texelFetch(" + name + ", ivec2((" + index + ") % u_BufferTexWidth, (" +
-                index + ") / u_BufferTexWidth), 0)";
-
-        source.replace(pos, args_end - pos + 1, replacement);
-        pos += replacement.size();
-    }
-
-    const char *boundaryProtection = R"(
-ivec2 bufferCoords(int index) {
-    int width = u_BufferTexWidth;
-    int x = index % width;
-    int y = index / width;
-    if (y >= u_BufferTexHeight) {
-        y = u_BufferTexHeight - 1;
-        x = width - 1;
-    }
-    return ivec2(x, y);
-}
-)";
-
-
-    pos = 0;
-    while ((pos = source.find("texelFetch(", pos)) != std::string::npos) {
-        size_t args_start = pos + 11;
-        size_t args_end = source.find(')', args_start);
-        if (args_end == std::string::npos) {
-            pos += 11;
-            continue;
-        }
-
-        std::string args = source.substr(args_start, args_end - args_start);
-        size_t comma = args.find(',');
-        if (comma == std::string::npos) {
-            pos += 11;
-            continue;
-        }
-
-        std::string name = args.substr(0, comma);
-        std::string coords = args.substr(comma + 1);
-
-        if (coords.find("ivec2(") != std::string::npos) {
-            size_t ivec_start = coords.find("ivec2(") + 6;
-            size_t ivec_end = coords.rfind(')');
-            if (ivec_end != std::string::npos) {
-                std::string index = coords.substr(ivec_start, ivec_end - ivec_start);
-                std::string replacement =
-                        "texelFetch(" + name + ", bufferCoords(" + index + "), 0)";
-                source.replace(pos, args_end - pos + 1, replacement);
-                pos += replacement.size();
-                continue;
-            }
-        }
-        pos += 11;
-    }
-
-    size_t insertion_point = find_insertion_point(source);
-    if (insertion_point != std::string::npos) {
-        source.insert(insertion_point, boundaryProtection);
-    }
-
-    const char *uniformDecl = R"(
-uniform int u_BufferTexWidth;
-uniform int u_BufferTexHeight;
-)";
-
-    insertion_point = find_insertion_point(source);
-    if (insertion_point != std::string::npos) {
-        insertion_point = source.find('\n', insertion_point);
-        if (insertion_point != std::string::npos) {
-            source.insert(insertion_point + 1, uniformDecl);
-        }
-    }
-}
-
-
 static void inject_textureQueryLod(std::string &glsl) {
     if (glsl.find("textureQueryLod") == std::string::npos) {
         return;
@@ -901,54 +564,6 @@ vec2 mg_textureQueryLod(sampler2D tex, vec2 uv) {
 }
 
 
-static inline void inject_temporal_filter(std::string &glsl) {
-    if (glsl.find("GI_TemporalFilter") == std::string::npos) {
-        return;
-    }
-    if (glsl.find("vec4 GI_TemporalFilter()") != std::string::npos) {
-        return;
-    }
-
-
-    size_t insertPos = 0;
-    size_t pos = 0;
-    while ((pos = glsl.find("uniform", pos)) != std::string::npos) {
-        size_t semicolon = glsl.find(';', pos);
-        if (semicolon != std::string::npos) {
-            insertPos = semicolon + 1;
-            pos = semicolon + 1;
-        } else {
-            break;
-        }
-    }
-
-    const std::string GI_TemporalFilterImpl = R"(
-vec4 GI_TemporalFilter() {
-    vec2 uv = gl_FragCoord.xy / screenSize;
-    uv += taaJitter * pixelSize;
-    vec4 currentGI = texture(colortex0, uv);
-    float depth = texture(depthtex0, uv).r;
-    vec4 clipPos = vec4(uv * 2.0 - 1.0, depth, 1.0);
-    vec4 viewPos = gbufferProjectionInverse * clipPos;
-    viewPos /= viewPos.w;
-    vec4 worldPos = gbufferModelViewInverse * viewPos;
-    vec4 prevClipPos = gbufferPreviousProjection * (gbufferPreviousModelView * worldPos);
-    prevClipPos /= prevClipPos.w;
-    vec2 prevUV = prevClipPos.xy * 0.5 + 0.5;
-    vec4 historyGI = texture(colortex1, prevUV);
-    float difference = length(currentGI.rgb - historyGI.rgb);
-    float thresholdValue = 0.1;
-    float adaptiveBlend = mix(0.9, 0.0, smoothstep(thresholdValue, thresholdValue * 2.0, difference));
-    vec4 filteredGI = mix(currentGI, historyGI, adaptiveBlend);
-    if (difference > thresholdValue * 2.0) {
-        filteredGI = currentGI;
-    }
-    return filteredGI;
-}
-)";
-    glsl.insert(insertPos, "\n" + GI_TemporalFilterImpl + "\n");
-}
-
 #define xstr(s) str(s)
 #define str(s) #s
 
@@ -974,25 +589,13 @@ void inject_ngg_macro_definition(std::string &glslCode) {
 std::string
 preprocess_glsl(const std::string &glsl, GLenum shaderType, bool *atomicCounterEmulated) {
     std::string ret = glsl;
-    ret = replace_line_starting_with(ret, "#line");
+    ret = remove_unsupported_line_directives(ret);
     replace_all(ret, "#ifdef GL_ARB_derivative_control", "#if 0");
     replace_all(ret, "#ifndef GL_ARB_derivative_control", "#if 1");
 
-    replace_all(ret, "const mat3 rotInverse = transpose(rot);",
-                "const mat3 rotInverse = mat3(rot[0][0], rot[1][0], rot[2][0], rot[0][1], rot[1][1], rot[2][1], "
-                "rot[0][2], rot[1][2], rot[2][2]);");
-
-    inject_temporal_filter(ret);
-
-    if (1) {
-        inject_textureQueryLod(ret);
-    }
+    inject_textureQueryLod(ret);
 
     inject_ngg_macro_definition(ret);
-
-    if (0) {
-        process_sampler_buffer(ret);
-    }
 
     *atomicCounterEmulated = process_non_opaque_atomic_to_ssbo(ret);
     return ret;
@@ -1043,6 +646,8 @@ glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_sr
     shader.setEnvInput(EShSourceGlsl, shader_language, EShClientVulkan, glsl_version);
     shader.setEnvClient(EShClientOpenGL, EShTargetOpenGL_450);
     shader.setEnvTarget(EShTargetSpv, EShTargetSpv_1_5);
+    // Needed at parse time, not only for an I/O mapping: without them glslang rejects every varying without
+    // a location and every sampler without a binding (SPIR-V rules), and the renderers' shaders have none.
     shader.setAutoMapLocations(true);
     shader.setAutoMapBindings(true);
 
