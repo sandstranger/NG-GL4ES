@@ -1949,7 +1949,11 @@ char* ConvertShaderSimple(const char* pEntry, int isVertex, shaderconv_need_t *n
   int wanthighp = !fpeShader;
   if(wanthighp && !hardext.highp) wanthighp = 0;
 
-  sprintf(GLESFullHeader, "#version 120");
+  // its own line: the shader's version line goes with its newline, so without one the shader's first line was glued
+  // to it ("#version 120varying vec2 v;"): that varying (no separator before it) stayed a varying in LegacyTo3XX's
+  // #version 460 - glslang refused the shader, the driver got the unconverted text - and the built-in attributes were
+  // declared after the shader's second line, not after the version line (GetLine(Tmp, 1))
+  sprintf(GLESFullHeader, "#version 120\n");
 
   int tmpsize = strlen(pBuffer)*2+strlen(GLESFullHeader)+100;
   char* Tmp = (char*)calloc(1, tmpsize);

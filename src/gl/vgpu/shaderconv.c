@@ -368,8 +368,16 @@ precision highp int;\n\
 #define texture2DLod textureLod\n\
 #define textureSize2D textureSize\n\
 #define texture2DGrad textureGrad\n\
+#define texture2DGradARB textureGrad\n\
+#define texture2DProjGradARB textureProjGrad\n\
+#define texture3DGradARB textureGrad\n\
+#define textureCubeGradARB textureGrad\n\
+#define shadow2DGradARB textureGrad\n\
+#define shadow2DProjGradARB textureProjGrad\n\
 #define sample sample2\n\
 ");
+        // (the *GradARB ones: GL_ARB_shader_texture_lod's, which gl4es advertises and whose #extension line is
+        // commented out above - in 4.60 they are textureGrad's; ConvertShader maps them for ES 2, this path did not)
 //        source = InplaceReplaceSimple(source, &sourceLength, "textureSize2D", "textureSize");
 
         shader_source->converted = source;
