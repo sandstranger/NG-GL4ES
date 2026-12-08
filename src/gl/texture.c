@@ -662,6 +662,18 @@ static void* swizzle_texture(GLsizei width, GLsizei height, GLenum* format, GLen
                 convert = 1;
                 break;
         }
+        // An unsized base internal format (3, GL_RGB, GL_RGB8, GL_LUMINANCE...: swizzle_internalformat leaves them
+        // unsized) takes its data in that format only: GLES answers GL_INVALID_OPERATION to GL_RGB with GL_RGBA data
+        // and creates no texture - a black one (Daikatana's opaque textures and pictures, uploaded as 3 from RGBA
+        // data). The data is converted to the internal format, the alpha dropped as desktop GL drops it: what the
+        // conversion commented out above did, for these formats.
+        if (dest_format == GL_RGBA && !(globals4es.avoid24bits && intermediaryformat == GL_RGB) &&
+            !(globals4es.nolumalpha && intermediaryformat == GL_LUMINANCE_ALPHA) &&
+            (intermediaryformat == GL_RGB || intermediaryformat == GL_LUMINANCE ||
+             intermediaryformat == GL_LUMINANCE_ALPHA || intermediaryformat == GL_ALPHA)) {
+            dest_format = intermediaryformat;
+            convert = 1;
+        }
         if (check) switch (*type) {
                 case GL_UNSIGNED_SHORT_4_4_4_4_REV:
                     if (dest_format == GL_RGBA) dest_type = GL_UNSIGNED_SHORT_4_4_4_4;
