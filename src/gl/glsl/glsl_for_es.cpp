@@ -13,6 +13,7 @@
 #include <sstream>
 #include <atomic>
 #include <mutex>
+#include <cstdio>
 #include "../../../version.h"
 
 extern "C"
@@ -611,6 +612,29 @@ int get_or_add_glsl_version(std::string &glsl) {
 }
 
 
+// A shader glslang or SPIRV-Cross refused, numbered as glslang counts its lines (from 1) and cut into
+// pieces logcat keeps whole (it cuts an entry at about 4 KB).
+static void log_numbered_source(const char *what, const std::string &source) {
+    SHUT_LOGD("%s:", what);
+    std::string chunk;
+    int line = 1;
+    size_t pos = 0;
+    while (pos <= source.size()) {
+        size_t end = source.find('\n', pos);
+        if (end == std::string::npos) end = source.size();
+        char number[16];
+        snprintf(number, sizeof(number), "%4d: ", line++);
+        chunk += number;
+        chunk.append(source, pos, end - pos);
+        chunk += '\n';
+        pos = end + 1;
+        if (chunk.size() > 3000 || pos > source.size()) {
+            SHUT_LOGD("%s", chunk.c_str());
+            chunk.clear();
+        }
+    }
+}
+
 std::vector<unsigned int>
 glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_src,
               int &errc) {
@@ -654,7 +678,8 @@ glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_sr
     const TBuiltInResource &resources = GetCachedResources();
 
     if (!shader.parse(&resources, glsl_version, true, EShMsgDefault)) {
-        DBG(SHUT_LOGD("glslang: GLSL Compiling ERROR: \n%s", shader.getInfoLog());)
+        SHUT_LOGD("glslang: GLSL Compiling ERROR: \n%s", shader.getInfoLog());
+        log_numbered_source("glslang: the shader it refused", shader_src[0]);
         errc = -1;
         return {};
     }
@@ -664,7 +689,8 @@ glsl_to_spirv(GLenum shader_type, int glsl_version, const char *const *shader_sr
     program.addShader(&shader);
 
     if (!program.link(EShMsgDefault)) {
-        DBG(SHUT_LOGD("glslang: GLSL Linking ERROR: \n%s", program.getInfoLog());)
+        SHUT_LOGD("glslang: GLSL Linking ERROR: \n%s", program.getInfoLog());
+        log_numbered_source("glslang: the shader it refused", shader_src[0]);
         errc = -1;
         return {};
     }
@@ -701,14 +727,14 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_result spvc_err = spvc_context_create(&context);
     if (spvc_err != SPVC_SUCCESS || !context) {
-        DBG(SHUT_LOGD("Error: spvc_context_create failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_context_create failed: %d", spvc_err);
         errc = -1;
         return "";
     }
 
     spvc_err = spvc_context_parse_spirv(context, spirv.data(), spirv.size(), &ir);
     if (spvc_err != SPVC_SUCCESS || !ir) {
-        DBG(SHUT_LOGD("Error: spvc_context_parse_spirv failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_context_parse_spirv failed: %d: %s", spvc_err, spvc_context_get_last_error_string(context));
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -717,7 +743,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
     spvc_err = spvc_context_create_compiler(context, SPVC_BACKEND_GLSL, ir,
                                             SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &compiler_glsl);
     if (spvc_err != SPVC_SUCCESS || !compiler_glsl) {
-        DBG(SHUT_LOGD("Error: spvc_context_create_compiler failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_context_create_compiler failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -725,7 +751,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_err = spvc_compiler_create_shader_resources(compiler_glsl, &resources);
     if (spvc_err != SPVC_SUCCESS) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_create_shader_resources failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_create_shader_resources failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -733,7 +759,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_err = spvc_compiler_create_compiler_options(compiler_glsl, &options);
     if (spvc_err != SPVC_SUCCESS || !options) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_create_compiler_options failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_create_compiler_options failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -742,7 +768,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
     spvc_err = spvc_compiler_options_set_uint(options, SPVC_COMPILER_OPTION_GLSL_VERSION,
                                               essl_version >= 300 ? essl_version : 300);
     if (spvc_err != SPVC_SUCCESS) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_options_set_uint failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_options_set_uint failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -750,7 +776,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_err = spvc_compiler_options_set_bool(options, SPVC_COMPILER_OPTION_GLSL_ES, SPVC_TRUE);
     if (spvc_err != SPVC_SUCCESS) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_options_set_bool failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_options_set_bool failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -758,7 +784,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_err = spvc_compiler_install_compiler_options(compiler_glsl, options);
     if (spvc_err != SPVC_SUCCESS) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_install_compiler_options failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_install_compiler_options failed: %d", spvc_err);
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -766,7 +792,7 @@ spirv_to_essl(const std::vector<uint32_t> &spirv, unsigned int essl_version, int
 
     spvc_err = spvc_compiler_compile(compiler_glsl, &result);
     if (spvc_err != SPVC_SUCCESS || !result) {
-        DBG(SHUT_LOGD("Error: spvc_compiler_compile failed: %d", spvc_err));
+        SHUT_LOGD("Error: spvc_compiler_compile failed: %d: %s", spvc_err, spvc_context_get_last_error_string(context));
         errc = -1;
         spvc_context_destroy(context);
         return "";
@@ -797,7 +823,7 @@ std::string GLSLtoGLSLES_2(const char *glsl_code, GLenum glsl_type, unsigned int
     std::vector<unsigned int> spirv_code = glsl_to_spirv(glsl_type, glsl_version, s, errc);
     if (errc != 0) {
         return_code = -1;
-        DBG(SHUT_LOGD("Error compiling GLSL to SPIR-V: %d", errc))
+        SHUT_LOGD("Error compiling GLSL to SPIR-V: %d", errc);
         return "";
     }
     errc = 0;
