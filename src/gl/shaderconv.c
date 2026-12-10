@@ -1143,7 +1143,8 @@ char* ConvertShader(const char* pEntry, int isVertex, shaderconv_need_t* need, i
         Tmp = InplaceInsert(GetLine(Tmp, 1), useEXTDrawBuffers, Tmp, &tmpsize);
     }
     // if some functions are used, add some int/float alternative
-    if (!fpeShader && !globals4es.nointovlhack && hardext.overloadbuiltins) {
+    // (overloadbuiltins is an ESSL 1.00 probe; a forward port becomes ESSL 3, which forbids overloading built-ins)
+    if (!fpeShader && !globals4es.nointovlhack && hardext.overloadbuiltins && !forwardPort) {
         if (strstr(Tmp, "pow(") || strstr(Tmp, "pow (")) {
             Tmp = InplaceInsert(GetLine(Tmp, headline), HackAltPow, Tmp, &tmpsize);
         }

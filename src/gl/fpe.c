@@ -296,6 +296,7 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
 
     glstate->fpe->vert = gl4es_glCreateShader(GL_VERTEX_SHADER);
     if (state->vertex_prg_id) {
+        getShader(glstate->fpe->vert)->arb_program = 1;
         gl4es_glShaderSource(glstate->fpe->vert, 1,
                              fpe_CustomVertexShader(old_vtx->shader->source, state, state->fragment_prg_id ? 0 : 1),
                              NULL);
@@ -326,6 +327,7 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
     gl4es_glAttachShader(glstate->fpe->prog, glstate->fpe->vert);
     glstate->fpe->frag = gl4es_glCreateShader(GL_FRAGMENT_SHADER);
     if (state->fragment_prg_id) {
+        getShader(glstate->fpe->frag)->arb_program = 1;
         gl4es_glShaderSource(glstate->fpe->frag, 1, fpe_CustomFragmentShader(old_frg->shader->source, state), NULL);
         gl4es_glCompileShader(glstate->fpe->frag);
         gl4es_glGetShaderiv(glstate->fpe->frag, GL_COMPILE_STATUS, &status);

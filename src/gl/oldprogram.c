@@ -234,6 +234,7 @@ void APIENTRY_GL4ES gl4es_glBindProgramARB(GLenum target, GLuint program) {
                     khash_t(shaderlist) *shaders = glstate->glsl->shaders;
                     k = kh_get(shaderlist, shaders, shader);
                     glshader = kh_value(shaders, k);
+                    glshader->arb_program = 1;
                     old->shader = glshader;
                     // alloc memory for locals
                     old->max_local_params = MAX_VTX_PROG_LOC_PARAMS;
@@ -266,6 +267,7 @@ void APIENTRY_GL4ES gl4es_glBindProgramARB(GLenum target, GLuint program) {
                     khash_t(shaderlist) *shaders = glstate->glsl->shaders;
                     k = kh_get(shaderlist, shaders, shader);
                     glshader = kh_value(shaders, k);
+                    glshader->arb_program = 1;
                     old->shader = glshader;
                     // alloc memory for locals
                     old->max_local_params = MAX_FRG_PROG_LOC_PARAMS;

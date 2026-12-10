@@ -916,7 +916,7 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
 
         if (is_direct_shader(glshader->source)) {
             glshader->converted = strdup(glshader->source);
-        } else if (!isFPEShader && isLegacy) {
+        } else if (!isFPEShader && !glshader->arb_program && isLegacy) {
             if (globals4es.simple_shaderconv || isForcedSimpleShaderConv) {
                 glshader->converted = strdup(SimpleShaderConv(glshader));
                 glshader->is_converted_essl_320 = 0;

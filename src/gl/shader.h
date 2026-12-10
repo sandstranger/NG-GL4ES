@@ -50,6 +50,10 @@ struct shader_s {
     uniforms_declarations uniforms_declarations;
     int uniforms_declarations_count;
     int is_converted_essl_320;
+    // gl4es' GLSL of an ARB program, or the FPE's wrapper around one: converted to ESSL the way the FPE's own shaders
+    // are (ConvertShaderConditionally), never through glslang - the FPE links an ARB program missing one half with a
+    // half of its own, and a glslang ESSL 3 half beside an ESSL 1.00 one fails ("L0001: Shader languages do not match")
+    int arb_program;
     char* before_patch;
     // the shader cache entry of the last glShaderSource, stored by glCompileShader once the driver compiled it:
     // a conversion glslang or the driver refused is never kept (it came back from the cache on every start)

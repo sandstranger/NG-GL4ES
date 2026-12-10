@@ -99,7 +99,7 @@ static char* shadercache_build_path(const char* key)
     path = (char*)malloc(need);
     if (!path) return NULL;
 
-    snprintf(path, need, "%s/v3/%c%c/%c%c/%s_%s.bin",
+    snprintf(path, need, "%s/v4/%c%c/%c%c/%s_%s.bin",
              g_shadercache_root,
              a[0], a[1],
              a[2], a[3],
@@ -172,7 +172,7 @@ void shadercache_build_key(GLenum shader_type, const char* source, const void* e
     shadercache_hex64(h2, hb);
 
     snprintf(flags_buf, sizeof(flags_buf),
-             "v3|%s|h1=%s|h2=%s",
+             "v4|%s|h1=%s|h2=%s",
              version_buf, ha, hb);
 
     strncpy(out, flags_buf, outsz - 1);
@@ -217,7 +217,7 @@ int shadercache_load(const char* key, char** out_source, void** out_meta, uint32
     if (fread(magic, 1, 4, fp) != 4) goto fail;
     if (memcmp(magic, "G4SC", 4) != 0) goto fail;
     if (fread(&version, sizeof(version), 1, fp) != 1) goto fail;
-    if (version != 3) goto fail;	// 3: only what the driver compiled (2 kept refused conversions too)
+    if (version != 4) goto fail;	// 4: ARB programs no longer through glslang; 3: only what the driver compiled
     if (fread(&key_len, sizeof(key_len), 1, fp) != 1) goto fail;
     if (fread(&src_len, sizeof(src_len), 1, fp) != 1) goto fail;
     if (fread(&meta_len, sizeof(meta_len), 1, fp) != 1) goto fail;
@@ -332,7 +332,7 @@ void shadercache_store(const char* key, const char* source, const void* meta, ui
         return;
     }
 
-    version = 3;
+    version = 4;
     key_len = (uint32_t)strlen(key);
     src_len = (uint32_t)strlen(source);
 
