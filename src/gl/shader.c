@@ -775,9 +775,49 @@ static char* replace_version_to_es(const char* text, int esversion) {
 }
 
 void set_es_version();
-extern void shadercache_build_key(GLenum shader_type, const char* source, char* out, size_t outsz);
-extern int shadercache_load(const char* key, char** out_source);
-extern void shadercache_store(const char* key, const char* source);
+extern void shadercache_build_key(GLenum shader_type, const char* source, const void* extra, size_t extra_len,
+                                  char* out, size_t outsz);
+extern int shadercache_load(const char* key, char** out_source, void** out_meta, uint32_t* out_meta_len);
+extern void shadercache_store(const char* key, const char* source, const void* meta, uint32_t meta_len);
+
+// What a conversion works out about a shader besides its text, kept with the text in the shader cache: the need
+// the link merges (texcoord array or not, the texture units used...), whether the text is ESSL 3.20, and the
+// uniform initialisers process_uniform_declarations took out of it (set after the link). A hit that restored
+// the text alone left them as a shader never converted has them.
+typedef struct {
+    uint32_t size;  // sizeof(shader_cache_meta_t): another layout is a miss
+    shaderconv_need_t need;
+    int32_t is_converted_essl_320;
+    int32_t uniforms_declarations_count;
+} shader_cache_meta_t;  // followed by uniforms_declarations_count uniform_declaration_s
+
+static void* shader_cache_meta_build(const struct shader_s* glshader, uint32_t* size) {
+    const int count = glshader->uniforms_declarations_count < 0 ? 0 :
+        glshader->uniforms_declarations_count > MAX_UNIFORM_VARIABLE_NUMBER ? MAX_UNIFORM_VARIABLE_NUMBER :
+        glshader->uniforms_declarations_count;
+    *size = (uint32_t)(sizeof(shader_cache_meta_t) + (size_t)count * sizeof(uniform_declaration_s));
+    shader_cache_meta_t* meta = (shader_cache_meta_t*)malloc(*size);
+    if (!meta) { *size = 0; return NULL; }
+    meta->size = sizeof(shader_cache_meta_t);
+    meta->need = glshader->need;
+    meta->is_converted_essl_320 = glshader->is_converted_essl_320;
+    meta->uniforms_declarations_count = count;
+    if (count) memcpy(meta + 1, glshader->uniforms_declarations, (size_t)count * sizeof(uniform_declaration_s));
+    return meta;
+}
+
+static int shader_cache_meta_restore(struct shader_s* glshader, const void* data, uint32_t size) {
+    const shader_cache_meta_t* meta = (const shader_cache_meta_t*)data;
+    if (!meta || size < sizeof(shader_cache_meta_t) || meta->size != sizeof(shader_cache_meta_t)) return 0;
+    const int count = meta->uniforms_declarations_count;
+    if (count < 0 || count > MAX_UNIFORM_VARIABLE_NUMBER ||
+        size != sizeof(shader_cache_meta_t) + (size_t)count * sizeof(uniform_declaration_s)) return 0;
+    glshader->need = meta->need;
+    glshader->is_converted_essl_320 = meta->is_converted_essl_320;
+    glshader->uniforms_declarations_count = count;
+    if (count) memcpy(glshader->uniforms_declarations, meta + 1, (size_t)count * sizeof(uniform_declaration_s));
+    return 1;
+}
 
 void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLchar* const* string,
                                          const GLint* length) {
@@ -819,11 +859,21 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
             strcat(glshader->source, string[i]);
     }
 
-    shadercache_build_key(glshader->type, glshader->source, cacheKey, sizeof(cacheKey));
+    // the key takes the need going into the conversion, which reads it as well as the source
+    shadercache_build_key(glshader->type, glshader->source, &glshader->need, sizeof(glshader->need),
+                          cacheKey, sizeof(cacheKey));
 
     LOAD_GLES2(glShaderSource);
     if (gles_glShaderSource) {
-        if (shadercache_load(cacheKey, &cachedSource)) {
+        void* cachedMeta = NULL;
+        uint32_t cachedMetaSize = 0;
+        if (shadercache_load(cacheKey, &cachedSource, &cachedMeta, &cachedMetaSize) &&
+            !shader_cache_meta_restore(glshader, cachedMeta, cachedMetaSize)) {
+            free(cachedSource);
+            cachedSource = NULL;
+        }
+        free(cachedMeta);
+        if (cachedSource) {
             if (glshader->converted) {
                 free(glshader->converted);
                 glshader->converted = NULL;
@@ -1029,7 +1079,10 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
         }
 
         if (finalSource) {
-            shadercache_store(cacheKey, finalSource);
+            uint32_t metaSize = 0;
+            void* meta = shader_cache_meta_build(glshader, &metaSize);
+            if (meta) shadercache_store(cacheKey, finalSource, meta, metaSize);
+            free(meta);
         }
 
         const GLchar* sources[] = {finalSource};
