@@ -75,6 +75,7 @@ typedef struct _hardext {
     int basevertex;       // GL_EXT_draw_elements_base_vertex
     int glsl120;          // does version 120 glsl shader are supported ?
     int glsl300es;        // does version 300es glsl shader are supported ?
+    int overloadbuiltins; // the compiler takes a user overload of a built-in (the int/float hacks of shaderconv)
     int glsl310es;        // does version 300es glsl shader are supported ?
     int glsl320es;        // VGPU specific ; does version 320es glsl shader are supported ?
     int blend_func_extended; // GL_EXT_blend_func_extended

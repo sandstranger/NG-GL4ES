@@ -374,10 +374,31 @@ precision highp int;\n\
 #define textureCubeGradARB textureGrad\n\
 #define shadow2DGradARB textureGrad\n\
 #define shadow2DProjGradARB textureProjGrad\n\
+#define texture1D texture\n\
+#define texture1DProj textureProj\n\
+#define texture1DLod textureLod\n\
+#define texture1DProjLod textureProjLod\n\
+#define texture2DProjLod textureProjLod\n\
+#define texture3DProj textureProj\n\
+#define texture3DLod textureLod\n\
+#define texture3DProjLod textureProjLod\n\
+#define textureCube texture\n\
+#define textureCubeLod textureLod\n\
+#define shadow1D texture\n\
+#define shadow1DProj textureProj\n\
+#define shadow1DLod textureLod\n\
+#define shadow2DLod textureLod\n\
+#define shadow1DProjLod textureProjLod\n\
+#define shadow2DProjLod textureProjLod\n\
+#define texture2DLodARB textureLod\n\
+#define texture2DProjLodARB textureProjLod\n\
+#define textureCubeLodARB textureLod\n\
 #define sample sample2\n\
 ");
-        // (the *GradARB ones: GL_ARB_shader_texture_lod's, which gl4es advertises and whose #extension line is
-        // commented out above - in 4.60 they are textureGrad's; ConvertShader maps them for ES 2, this path did not)
+        // (the *GradARB / *LodARB ones: GL_ARB_shader_texture_lod's, which gl4es advertises and whose #extension line
+        // is commented out above - in 4.60 they are textureGrad's / textureLod's; ConvertShader maps them for ES 2,
+        // this path did not. The rest: GLSL 1.10-1.20 built-ins 4.60 has no more, textureCube among them - every
+        // ARB program with a cube map (idTech 4's normalization cube in each interaction) failed in glslang)
 //        source = InplaceReplaceSimple(source, &sourceLength, "textureSize2D", "textureSize");
 
         shader_source->converted = source;

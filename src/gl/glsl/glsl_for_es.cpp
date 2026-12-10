@@ -613,7 +613,7 @@ int get_or_add_glsl_version(std::string &glsl) {
 
 
 // A shader glslang or SPIRV-Cross refused, numbered as glslang counts its lines (from 1) and cut into
-// pieces logcat keeps whole (it cuts an entry at about 4 KB).
+// pieces __android_log_print keeps whole (it formats into a 1 KB buffer).
 static void log_numbered_source(const char *what, const std::string &source) {
     SHUT_LOGD("%s:", what);
     std::string chunk;
@@ -628,7 +628,7 @@ static void log_numbered_source(const char *what, const std::string &source) {
         chunk.append(source, pos, end - pos);
         chunk += '\n';
         pos = end + 1;
-        if (chunk.size() > 3000 || pos > source.size()) {
+        if (chunk.size() > 700 || pos > source.size()) {
             SHUT_LOGD("%s", chunk.c_str());
             chunk.clear();
         }
