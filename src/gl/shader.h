@@ -51,6 +51,12 @@ struct shader_s {
     int uniforms_declarations_count;
     int is_converted_essl_320;
     char* before_patch;
+    // the shader cache entry of the last glShaderSource, stored by glCompileShader once the driver compiled it:
+    // a conversion glslang or the driver refused is never kept (it came back from the cache on every start)
+    char* cache_key;
+    char* cache_source;
+    void* cache_meta;
+    uint32_t cache_meta_size;
 }; // shader_t defined in oldprogram.h
 
 KHASH_MAP_DECLARE_INT(shaderlist, struct shader_s*);

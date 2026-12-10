@@ -72,6 +72,16 @@ GLuint APIENTRY_GL4ES gl4es_glCreateShader(GLenum shaderType) {
     return shader;
 }
 
+static void shader_cache_pending_free(shader_t* glshader) {
+    free(glshader->cache_key);
+    free(glshader->cache_source);
+    free(glshader->cache_meta);
+    glshader->cache_key = NULL;
+    glshader->cache_source = NULL;
+    glshader->cache_meta = NULL;
+    glshader->cache_meta_size = 0;
+}
+
 void actually_deleteshader(GLuint shader) {
     khint_t k;
     khash_t(shaderlist)* shaders = glstate->glsl->shaders;
@@ -82,6 +92,7 @@ void actually_deleteshader(GLuint shader) {
             kh_del(shaderlist, shaders, k);
             if (glshader->source) free(glshader->source);
             if (glshader->converted) free(glshader->converted);
+            shader_cache_pending_free(glshader);
             free(glshader);
         }
     }
@@ -150,6 +161,12 @@ void APIENTRY_GL4ES gl4es_glCompileShader(GLuint shader) {
             LOAD_GLES2(glGetShaderInfoLog);
             GLint status = 0;
             gles_glGetShaderiv(glshader->id, GL_COMPILE_STATUS, &status);
+            if (status == GL_TRUE && glshader->cache_key && glshader->cache_source) {
+                extern void shadercache_store(const char* key, const char* source, const void* meta, uint32_t meta_len);
+                shadercache_store(glshader->cache_key, glshader->cache_source, glshader->cache_meta,
+                                  glshader->cache_meta_size);
+            }
+            shader_cache_pending_free(glshader);
             if (status != GL_TRUE) {
                 DBG(SHUT_LOGD("LIBGL: Error while compiling shader %d. Original source is:\n%s\n=======\n",
                               glshader->id, glshader->source);)
@@ -874,6 +891,7 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
         }
         free(cachedMeta);
         if (cachedSource) {
+            shader_cache_pending_free(glshader);	// already cached: nothing to store
             if (glshader->converted) {
                 free(glshader->converted);
                 glshader->converted = NULL;
@@ -1078,11 +1096,17 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
             }
         }
 
+        // kept for glCompileShader, which stores it if the driver compiles it
+        shader_cache_pending_free(glshader);
         if (finalSource) {
             uint32_t metaSize = 0;
             void* meta = shader_cache_meta_build(glshader, &metaSize);
-            if (meta) shadercache_store(cacheKey, finalSource, meta, metaSize);
-            free(meta);
+            if (meta) {
+                glshader->cache_key = strdup(cacheKey);
+                glshader->cache_source = strdup(finalSource);
+                glshader->cache_meta = meta;
+                glshader->cache_meta_size = metaSize;
+            }
         }
 
         const GLchar* sources[] = {finalSource};
