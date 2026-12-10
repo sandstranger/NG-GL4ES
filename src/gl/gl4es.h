@@ -138,18 +138,36 @@ extern "C"
     // glGetError() return last error, but that error is not reset until read
     // So if 2 operations generate an error,
     //  the 2nd error is lost if glGetError has not been called after 1st op
-    static inline void errorGL() { // next glGetError will be from GL
+    // LIBGL_LOGERRORS (getter.cpp): each GL error goes to the log with the gl4es function it came from, whether gl4es
+    // set it (errorShim) or the GLES driver reported it for the call that ended in errorGL
+    void gl4es_traceShimError(const char* func, GLenum error);
+    GLenum gl4es_traceGLESError(const char* func);
+
+    static inline void errorGL_(const char* func) { // next glGetError will be from GL
+        if (globals4es.logerrors) {
+            // the driver's error is read now to name its call; gl4es keeps it for the application's glGetError
+            GLenum err = gl4es_traceGLESError(func);
+            if (err != GL_NO_ERROR) {
+                if (glstate->shim_error == GL_NO_ERROR) glstate->shim_error = err;
+                glstate->type_error = 1;
+                return;
+            }
+        }
         if (glstate->type_error && glstate->shim_error == GL_NO_ERROR)
             glstate->type_error = 0;
         else if (glstate->type_error == 2)
             glstate->type_error = 1; // will need to read glGetError...
     }
-    static inline void errorShim(GLenum error) { // next glGetError will be "error" from gl4es
+#define errorGL() errorGL_(__func__)
+    static inline void errorShim_(GLenum error, const char* func) { // next glGetError will be "error" from gl4es
         DBG(write_log("now ERROR! %s", PrintEnum(error));)
+        // NG-GL4ES hands the application no error of its own (below); the log still names it
+        if (globals4es.logerrors) gl4es_traceShimError(func, error);
         return;
         if (glstate->type_error && glstate->shim_error == GL_NO_ERROR) glstate->type_error = 1;
         if (glstate->shim_error == GL_NO_ERROR) glstate->shim_error = error;
     }
+#define errorShim(error) errorShim_(error, __func__)
     static inline void noerrorShim() {
         if (glstate->type_error && glstate->shim_error == GL_NO_ERROR) glstate->type_error = 1;
     }

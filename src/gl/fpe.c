@@ -305,11 +305,11 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
             char buff[1000];
             gles_glGetShaderInfoLog(glstate->fpe->vert, 1000, NULL, buff);
             if (globals4es.logshader)
-                DBGLOGD("LIBGL: FPE ARB Vertex program compile failed: ARB source is\n%s\n=======\nGLSL source "
+                SHUT_LOGD("LIBGL: FPE ARB Vertex program compile failed: ARB source is\n%s\n=======\nGLSL source "
                         "is\n%s\nError is: %s\n",
                         old_vtx->string, old_vtx->shader->source, buff)
             else
-                DBGLOGD("LIBGL: FPE ARB Vertex program compile failed: %s\n", buff)
+                SHUT_LOGD("LIBGL: FPE ARB Vertex program compile failed: %s\n", buff)
         }
         getShader(glstate->fpe->vert)->old = old_vtx;
     } else {
@@ -320,7 +320,7 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
         if (status != GL_TRUE) {
             char buff[1000];
             gles_glGetShaderInfoLog(glstate->fpe->vert, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE ARB Default Vertex program compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE ARB Default Vertex program compile failed: %s\n", buff);
         }
     }
     gl4es_glAttachShader(glstate->fpe->prog, glstate->fpe->vert);
@@ -333,11 +333,11 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
             char buff[1000];
             gles_glGetShaderInfoLog(glstate->fpe->frag, 1000, NULL, buff);
             if (globals4es.logshader)
-                DBGLOGD("LIBGL: FPE ARB Fragment program compile failed: ARB source is\n%s\n=======\nGLSL source "
+                SHUT_LOGD("LIBGL: FPE ARB Fragment program compile failed: ARB source is\n%s\n=======\nGLSL source "
                         "is\n%s\nError is: %s\n",
                         old_frg->string, old_frg->shader->source, buff)
             else
-                DBGLOGD("LIBGL: FPE ARB Fragment program compile failed: %s\n", buff)
+                SHUT_LOGD("LIBGL: FPE ARB Fragment program compile failed: %s\n", buff)
         }
         getShader(glstate->fpe->frag)->old = old_frg;
     } else {
@@ -348,7 +348,7 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
         if (status != GL_TRUE) {
             char buff[1000];
             gles_glGetShaderInfoLog(glstate->fpe->frag, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE ARB Default Fragment program compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE ARB Default Fragment program compile failed: %s\n", buff);
         }
     }
     gl4es_glAttachShader(glstate->fpe->prog, glstate->fpe->frag);
@@ -359,14 +359,14 @@ void APIENTRY_GL4ES fpe_oldprogram(fpe_state_t* state) {
         char buff[1000];
         gles_glGetProgramInfoLog(glstate->fpe->prog, 1000, NULL, buff);
         if (globals4es.logshader)
-            DBGLOGD("LIBGL: FPE ARB Program link failed: %s\n with vertex %s%s%s%s%s and fragment %s%s%s%s%s\n", buff,
+            SHUT_LOGD("LIBGL: FPE ARB Program link failed: %s\n with vertex %s%s%s%s%s and fragment %s%s%s%s%s\n", buff,
                     state->vertex_prg_id ? "custom:\n" : "default", state->vertex_prg_id ? old_vtx->string : "",
                     state->vertex_prg_id ? "\nconverted:\n" : "", state->vertex_prg_id ? old_vtx->shader->source : "",
                     state->vertex_prg_id ? "\n" : "", state->fragment_prg_id ? "custom:\n" : "default",
                     state->fragment_prg_id ? old_frg->string : "", state->fragment_prg_id ? "\nconverted:\n" : "",
                     state->fragment_prg_id ? old_frg->shader->source : "", state->fragment_prg_id ? "\n" : "")
         else
-            DBGLOGD("LIBGL: FPE ARB Program link failed: %s\n", buff)
+            SHUT_LOGD("LIBGL: FPE ARB Program link failed: %s\n", buff)
     }
     DBG(DBGLOGD("Created program %d, with vertex=%d (old=%d) fragment=%d (old=%d), alpha=%d/%d\n", glstate->fpe->prog,
                 glstate->fpe->vert, state->vertex_prg_id, glstate->fpe->frag, state->fragment_prg_id, state->alphatest,
@@ -465,7 +465,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader(program_t* glprogram, fpe_state_t* st
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetShaderInfoLog(fpe->vert, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Custom Vertex shader compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Custom Vertex shader compile failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         fpe->frag = gl4es_glCreateShader(GL_FRAGMENT_SHADER);
@@ -475,7 +475,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader(program_t* glprogram, fpe_state_t* st
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetShaderInfoLog(fpe->frag, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Custom Fragment shader compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Custom Fragment shader compile failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         fpe->prog = gl4es_glCreateProgram();
@@ -492,7 +492,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader(program_t* glprogram, fpe_state_t* st
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetProgramInfoLog(fpe->prog, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Custom Program link failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Custom Program link failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         // now find the program
@@ -537,7 +537,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader_DefaultVertex(program_t* glprogram, f
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetShaderInfoLog(fpe->vert, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Default Vertex shader compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Default Vertex shader compile failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         fpe->frag = gl4es_glCreateShader(GL_FRAGMENT_SHADER);
@@ -547,7 +547,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader_DefaultVertex(program_t* glprogram, f
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetShaderInfoLog(fpe->frag, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Custom Fragment shader compile failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Custom Fragment shader compile failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         fpe->prog = gl4es_glCreateProgram();
@@ -564,7 +564,7 @@ program_t* APIENTRY_GL4ES fpe_CustomShader_DefaultVertex(program_t* glprogram, f
         if (status != GL_TRUE) {
             char buff[1000];
             gl4es_glGetProgramInfoLog(fpe->prog, 1000, NULL, buff);
-            DBGLOGD("LIBGL: FPE Custom Program with Default Vertex link failed: %s\n", buff);
+            SHUT_LOGD("LIBGL: FPE Custom Program with Default Vertex link failed: %s\n", buff);
             return glprogram; // fallback to non-customized custom program..
         }
         // now find the program
