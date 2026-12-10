@@ -162,7 +162,7 @@ extern "C"
     static inline void errorShim_(GLenum error, const char* func) { // next glGetError will be "error" from gl4es
         DBG(write_log("now ERROR! %s", PrintEnum(error));)
         // NG-GL4ES hands the application no error of its own (below); the log still names it
-        if (globals4es.logerrors) gl4es_traceShimError(func, error);
+        if (globals4es.logerrors && error != GL_NO_ERROR) gl4es_traceShimError(func, error); // GL_NO_ERROR: none set
         return;
         if (glstate->type_error && glstate->shim_error == GL_NO_ERROR) glstate->type_error = 1;
         if (glstate->shim_error == GL_NO_ERROR) glstate->shim_error = error;
