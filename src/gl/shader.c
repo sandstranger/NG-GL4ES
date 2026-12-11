@@ -72,6 +72,13 @@ GLuint APIENTRY_GL4ES gl4es_glCreateShader(GLenum shaderType) {
     return shader;
 }
 
+// A shader made for the driver as it is (com.mobilerpgpack.phone's openPR06: the ARB programs' own GLSL ES,
+// android/arbglsl), "// gl4es:direct" its second line: no conversion, and none of the shader cache (it has its own)
+static int is_marked_direct(const char* source) {
+    const char* eol = strchr(source, '\n');
+    return eol != NULL && strncmp(eol + 1, "// gl4es:direct", 15) == 0;
+}
+
 static void shader_cache_pending_free(shader_t* glshader) {
     free(glshader->cache_key);
     free(glshader->cache_source);
@@ -876,6 +883,21 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
             strcat(glshader->source, string[i]);
     }
 
+    if (is_marked_direct(glshader->source)) {
+        shader_cache_pending_free(glshader);
+        if (glshader->converted) free(glshader->converted);
+        glshader->converted = strdup(glshader->source);
+        glshader->is_converted_essl_320 = 0;
+        LOAD_GLES2(glShaderSource);
+        if (gles_glShaderSource) {
+            const GLchar* sources[] = {glshader->converted};
+            gles_glShaderSource(shader, 1, sources, NULL);
+            errorGL();
+        } else
+            noerrorShim();
+        return;
+    }
+
     // the key takes the need going into the conversion, which reads it as well as the source
     shadercache_build_key(glshader->type, glshader->source, &glshader->need, sizeof(glshader->need),
                           cacheKey, sizeof(cacheKey));
@@ -1016,6 +1038,28 @@ void APIENTRY_GL4ES gl4es_glShaderSource(GLuint shader, GLsizei count, const GLc
                 if (strstr(glshader->converted, "texture2D")) {
                     char* temp_tex = replace_all(glshader->converted, "texture2D", "texture");
                     if (temp_tex) { free(glshader->converted); glshader->converted = temp_tex; }
+                }
+
+                // Part 2b: the other ESSL 1.00 texture built-ins, which ESSL 3 has no more (an ARB program's or the
+                // FPE's textureCube left as it was is "undeclared" and the program is dropped), and the extensions
+                // ESSL 3 has them in its core by
+                {
+                    static const char* const renames[][2] = {
+                        {"textureCubeLodEXT(", "textureLod("},  {"textureCubeLod(", "textureLod("},
+                        {"textureCube(", "texture("},           {"texture3DProjLod(", "textureProjLod("},
+                        {"texture3DProj(", "textureProj("},     {"texture3DLod(", "textureLod("},
+                        {"texture3D(", "texture("},             {"textureProjLodEXT(", "textureProjLod("},
+                        {"textureLodEXT(", "textureLod("},      {"textureProjGradEXT(", "textureProjGrad("},
+                        {"textureGradEXT(", "textureGrad("},
+                        {"#extension GL_EXT_shader_texture_lod : enable\n", "\n"},
+                        {"#extension GL_OES_texture_3D : enable\n", "\n"},
+                    };
+                    for (size_t r = 0; r < sizeof(renames) / sizeof(renames[0]); r++) {
+                        if (strstr(glshader->converted, renames[r][0])) {
+                            char* temp_rn = replace_all(glshader->converted, renames[r][0], renames[r][1]);
+                            if (temp_rn) { free(glshader->converted); glshader->converted = temp_rn; }
+                        }
+                    }
                 }
 
                 // Part 3: Handle keywords based on shader type

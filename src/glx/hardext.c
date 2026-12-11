@@ -82,7 +82,9 @@ static int testGLSL(const char* version, int uniformLoc) {
 // converter's int/float overloads (HackAltClamp...) are only of use where they compile: on a compiler that refuses
 // them (Mali: "S0054: Overloading built-in function 'clamp' not allowed") every shader calling clamp/min/max/pow/mod
 // failed, even one that passes floats.
-static int testOverloadBuiltins() {
+// es3: the probe in ESSL 3.00 -- what glShaderSource's version fix-up makes of every converted shader on an ES 3
+// context, and a language that forbids overloading a built-in (Mali refuses it: "S0054"); ESSL 1.00 takes it there
+static int testOverloadBuiltins(int es3) {
     LOAD_GLES2(glCreateShader);
     LOAD_GLES2(glShaderSource);
     LOAD_GLES2(glCompileShader);
@@ -99,7 +101,16 @@ static int testOverloadBuiltins() {
                                "void main() {\n"
                                " gl_FragColor = vec4(clamp(0.5, 0, 1));\n"
                                "}\n"};
-    gles_glShaderSource(shad, 1, shadTest, NULL);
+    const char* shadTest3[1] = {"#version 300 es\n"
+                                "precision mediump float;\n"
+                                "out vec4 fragColor;\n"
+                                "float clamp(float f, int a, int b) {\n"
+                                " return clamp(f, float(a), float(b));\n"
+                                "}\n"
+                                "void main() {\n"
+                                " fragColor = vec4(clamp(0.5, 0, 1));\n"
+                                "}\n"};
+    gles_glShaderSource(shad, 1, es3 ? shadTest3 : shadTest, NULL);
     gles_glCompileShader(shad);
     GLint compiled = 0;
     gles_glGetShaderiv(shad, GL_COMPILE_STATUS, &compiled);
@@ -520,7 +531,7 @@ void GetHardwareExtensions(int notest) {
         if (testGLSL("#version 300 es", 0)) hardext.glsl300es = 1;
         if (testGLSL("#version 310 es", 1)) hardext.glsl310es = 1;
         if (testGLSL("#version 320 es", 1)) hardext.glsl320es = 1;
-        hardext.overloadbuiltins = testOverloadBuiltins();
+        hardext.overloadbuiltins = testOverloadBuiltins(hardext.glsl300es);
         SHUT_LOGD("Overloading built-in functions %s", hardext.overloadbuiltins ? "supported: int/float overloads used"
                                                                                   : "refused: no int/float overloads");
     }

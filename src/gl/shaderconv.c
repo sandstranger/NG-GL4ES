@@ -1143,7 +1143,8 @@ char* ConvertShader(const char* pEntry, int isVertex, shaderconv_need_t* need, i
         Tmp = InplaceInsert(GetLine(Tmp, 1), useEXTDrawBuffers, Tmp, &tmpsize);
     }
     // if some functions are used, add some int/float alternative
-    // (overloadbuiltins is an ESSL 1.00 probe; a forward port becomes ESSL 3, which forbids overloading built-ins)
+    // (overloadbuiltins: probed in ESSL 3.00 where the GPU has it, the language glShaderSource's version fix-up turns
+    // every converted shader into; a forward port is ESSL 3 too)
     if (!fpeShader && !globals4es.nointovlhack && hardext.overloadbuiltins && !forwardPort) {
         if (strstr(Tmp, "pow(") || strstr(Tmp, "pow (")) {
             Tmp = InplaceInsert(GetLine(Tmp, headline), HackAltPow, Tmp, &tmpsize);

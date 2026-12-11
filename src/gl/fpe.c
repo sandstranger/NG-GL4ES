@@ -1134,13 +1134,26 @@ void realize_glenv(int ispoint, int first, int count, GLenum type, const void* i
             glprogram =
                 fpe_CustomShader_DefaultVertex(glprogram, &vertex_state); // fetch from cache if exist or create it
             program = glprogram->id;
-        } else if (!fpe_IsEmpty(&state)) {
-            // need to create a new program for that...
-            DBG(DBGLOGD("GLSL program %d need customization => ", program);)
-            if (!glprogram->fpe_cache) glprogram->fpe_cache = fpe_NewCache();
-            glprogram = fpe_CustomShader(glprogram, &state); // fetch from cache if exist or create it
-            program = glprogram->id;
-            DBG(DBGLOGD("%d\n", program);)
+        } else {
+            // Only the clip planes and the alpha test change the program (fpe_CustomVertexShader,
+            // fpe_CustomFragmentShader): a copy for any other state (a texture unit's texenv or texgen left by the
+            // last fixed function draw) was the same program compiled again. And a program with no shader sources
+            // to copy (one from glProgramBinary) is drawn as it is.
+            fpe_state_t custom;
+            memset(&custom, 0, sizeof(custom));
+            custom.plane = state.plane;
+            if (state.alphatest && state.alphafunc != FPE_ALWAYS) {
+                custom.alphatest = state.alphatest;
+                custom.alphafunc = state.alphafunc;
+            }
+            if (!fpe_IsEmpty(&custom) && glprogram->last_vert && glprogram->last_frag) {
+                // need to create a new program for that...
+                DBG(DBGLOGD("GLSL program %d need customization => ", program);)
+                if (!glprogram->fpe_cache) glprogram->fpe_cache = fpe_NewCache();
+                glprogram = fpe_CustomShader(glprogram, &custom); // fetch from cache if exist or create it
+                program = glprogram->id;
+                DBG(DBGLOGD("%d\n", program);)
+            }
         }
         if (glstate->gleshard->program != program) {
             glstate->gleshard->program = program;
